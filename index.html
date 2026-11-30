@@ -195,7 +195,7 @@ function conectar(){
     .catch(e=>{CFG=null;pantallaConectar(e.message);});
 }
 function desconectar(){ if(!confirmaBorrar){confirmaBorrar=true;toast('Tocá otra vez para desconectar');setTimeout(()=>confirmaBorrar=false,3000);return;} LS.del('cartera_cfg');LS.del('cartera_datos');CFG=null;D=null;confirmaBorrar=false;pantallaConectar(); }
-function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(()=>e.classList.remove('on'),2600);}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(()=>e.classList.remove('on'),Math.max(2600,String(t).length*55));}
 function fallo(e){toast((e&&e.message)||'Algo falló');document.querySelectorAll('button[disabled]').forEach(b=>b.disabled=false);}
 
 function cargar(){
@@ -347,7 +347,7 @@ function renderDetalle(){
       :'<div class="stat"><span>Próximo corte</span><b>'+fcorta(c.corteEstado)+'</b><span>pago el '+fcorta(c.proximoPago)+'</span></div>';
     stats=corteTxt+'<div class="stat"><span>Para dejarla en cero</span><b>'+fmt(c.paraCero)+'</b></div>'+
       '<div class="stat"><span>Gastado desde el corte ('+fcorta(c.ultimoCorte)+')</span><b>'+fmt(c.gastadoCorte)+'</b></div><div class="stat"><span>Disponible</span><b>'+fmt(c.disponible)+'</b></div>';
-    botones='<button class="btn" onclick="abrirMov(null,{tipo:\'PAGO\',destinoId:\''+c.id+'\'})">'+sv('pagos',18,2)+'Pagar</button><button class="btn claro" onclick="abrirAjustes()">'+sv('ajustes',18,2)+'Ajustes</button>';
+    botones='<button class="btn" onclick="abrirMov(null,{tipo:\'PAGO\',destinoId:\''+c.id+'\'})">'+sv('pagos',18,2)+'Pagar</button><button class="btn claro" onclick="abrirMov(null,{tipo:\'GASTO\',cuentaId:\''+c.id+'\'})">'+sv('plus',18,2)+'Compra</button><button class="btn claro ico" style="flex:0 0 48px" aria-label="Ajustes" onclick="abrirAjustes()">'+sv('ajustes',18,2)+'</button>';
   } else {
     card='<div class="grande" style="background:'+c.color+'"><span class="deco"></span><div class="fila"><span class="nom">'+esc(c.nombre)+'</span>'+(c.id==='dav'?'<span class="chip c-blanco">Principal</span>':'')+'</div>'+
       '<div class="col" style="position:relative"><span style="font-size:12px">Saldo disponible</span><span class="num">'+montoCta(c)+'</span><span style="font-size:13px;margin-top:8px;letter-spacing:1px">•••• '+esc(c.ultimos4)+'</span></div></div>';
@@ -388,8 +388,9 @@ function cerrar(){$('velo').classList.remove('on');document.body.style.overflow=
 const cab=t=>'<div class="cab"><h2>'+t+'</h2><button class="x" aria-label="Cerrar" onclick="cerrar()">'+sv('x',18,2)+'</button></div>';
 const opts=(arr,val)=>arr.map(c=>'<option value="'+c.id+'"'+(c.id===val?' selected':'')+'>'+esc(c.nombre)+'</option>').join('');
 
+let forzarMov=false;
 function abrirMov(id,pre){
-  pre=pre||{}; confirmaBorrar=false;
+  pre=pre||{}; confirmaBorrar=false; forzarMov=false;
   edit=id?D.movs.find(m=>m.id===id):null;
   let par=edit&&edit.parId?D.movs.find(m=>m.id===edit.parId):null;
   tipoMov=edit?(edit.parId?'PAGO':edit.tipo==='ENTRADA'?'INGRESO':'GASTO'):(pre.tipo||'GASTO');
@@ -410,6 +411,7 @@ function abrirMov(id,pre){
    '<label class="campo" id="rCat">Categoría<select id="fCat" onchange="if(this.value===\'__n\'){volverAMov=true;abrirCat();}"><option value="">Automática</option>'+D.cats.filter(k=>k.nombre!=='Pagos').map(k=>'<option'+(edit&&edit.categoria===k.nombre?' selected':'')+'>'+esc(k.nombre)+'</option>').join('')+'<option value="__n">+ Nueva categoría…</option></select></label>'+
    (edit&&!bloqueado?'<label class="check" id="rRec"><input type="checkbox" id="fRec">Usar esta categoría siempre para este comercio</label>':'')+
    '<div class="dosc"><label class="campo">Fecha<input type="date" id="fFecha" value="'+ymd(edit?edit.fecha:new Date())+'"></label><label class="campo">Nota<input id="fNota" placeholder="Opcional" value="'+esc(edit?edit.nota:'')+'"></label></div>'+
+   (!edit?'<div class="nota">Si después llega el correo del banco con el mismo monto, la app lo reconoce y no lo suma dos veces.</div>':'')+
    (bloqueado?'<div class="nota">Es un pago entre tus cuentas: al cambiar el monto o la fecha se corrigen los dos lados.</div>':'')+
    '<div class="botones">'+(edit?'<button class="btn peligro" id="bBorrar" onclick="borrar()">Borrar</button>':'')+'<button class="btn" id="bGuardar" onclick="guardar()">Guardar</button></div>');
   llenarCuentas(origen);
@@ -437,9 +439,13 @@ function guardar(){
   if(!(monto>0)){toast('Escribí un monto');$('fMonto').focus();return;}
   const catv=$('fCat').value==='__n'?'':$('fCat').value;
   const o={id:edit?edit.id:null,tipo:tipoMov,cuentaId:$('fCuenta').value,destinoId:$('fDestino').value,monto:monto,
-    comercio:$('fComercio').value.trim(),categoria:catv,fecha:$('fFecha').value,nota:$('fNota').value.trim(),recordar:!!($('fRec')&&$('fRec').checked)};
+    comercio:$('fComercio').value.trim(),categoria:catv,fecha:$('fFecha').value,nota:$('fNota').value.trim(),recordar:!!($('fRec')&&$('fRec').checked),forzar:forzarMov};
   $('bGuardar').disabled=true;
-  llamar('guardarMovimiento',o).then(d=>{D=d;cerrar();render();toast('Guardado');}).catch(fallo);
+  llamar('guardarMovimiento',o).then(d=>{D=d;cerrar();render();toast('Guardado');}).catch(e=>{
+    const m=(e&&e.message)||'';
+    if(m.indexOf('YA_EXISTE:')>=0){forzarMov=true;const b=$('bGuardar');b.disabled=false;b.textContent='Agregar de todos modos';toast(m.replace(/^.*YA_EXISTE:\s*/,''));}
+    else fallo(e);
+  });
 }
 function borrar(){
   const b=$('bBorrar');
